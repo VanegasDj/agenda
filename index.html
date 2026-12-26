@@ -554,6 +554,15 @@
     if(isNaN(d)) return iso;
     return new Intl.DateTimeFormat('es-CO',{weekday:'short', day:'numeric', month:'long', year:'numeric'}).format(d);
   };
+  const timeLabel = (v) => {
+    if(!v) return '';
+    const parts = String(v).split(':').map(Number);
+    if(parts.length < 2 || parts.some(Number.isNaN)) return v;
+    const h24 = parts[0], m = String(parts[1]).padStart(2,'0');
+    const h12 = h24 % 12 || 12;
+    const suffix = h24 >= 12 ? 'p. m.' : 'a. m.';
+    return `${h12}:${m} ${suffix}`;
+  };
   const esc = (s) => String(s??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
   function addMsg(role, text){
@@ -669,41 +678,45 @@
     prompt:()=> '¿Cuánto tiempo necesitas la música?',
     render(){
       ['2 horas','3 horas','4 horas','5 horas','6 horas o más','Aún no sé'].forEach(v=>addChip(v, ()=>answer(4,v)));
-      const row = document.createElement('div');
-      row.className='input-row'; row.style.marginTop='4px';
-      const inp = document.createElement('input');
-      inp.type='time'; inp.setAttribute('aria-label','Hora de inicio'); inp.value='';
-      row.appendChild(inp);
-      const b = document.createElement('button'); b.type='button'; b.className='btn ghost small'; b.textContent='Tengo hora de inicio';
-      b.addEventListener('click', ()=>{ state.data.startTime = inp.value || ''; if(inp.value) addMsg('assistant', `Hora de inicio anotada: ${inp.value}`); });
-      row.appendChild(b);
-      inputArea.appendChild(row);
     }
   };
-  // Step 5: guests
+  // Step 5: start time
   flow[5] = {
+    prompt:()=> '¿A qué hora inicia el evento? (por ejemplo, 9:00 p. m.)',
+    render(){
+      addTextInput({type:'time', aria:'Hora de inicio del evento', button:'Continuar', onSubmit:(v)=>{
+        if(!v){ errorEl.textContent='Elige la hora de inicio o toca “Aún no sé”.'; return; }
+        state.data.startTime = timeLabel(v);
+        addMsg('user', state.data.startTime);
+        next(5);
+      }});
+      addChip('Aún no sé', ()=>{ state.data.startTime=''; addMsg('user','Aún no sé la hora'); next(5); });
+    }
+  };
+  // Step 6: guests
+  flow[6] = {
     prompt:()=> '¿Cuántos invitados esperan, más o menos?',
     render(){
-      ['Hasta 50','50 a 100','100 a 200','Más de 200','Aún no sé'].forEach(v=>addChip(v, ()=>answer(5,v)));
+      ['Hasta 50','50 a 100','100 a 200','Más de 200','Aún no sé'].forEach(v=>addChip(v, ()=>answer(6,v)));
     }
   };
-  // Step 6: name
-  flow[6] = {
+  // Step 7: name
+  flow[7] = {
     prompt:()=> '¿A nombre de quién es el evento?',
     render(){
-      addTextInput({placeholder:'Tu nombre', aria:'Nombre de contacto', button:'Continuar', onSubmit:(v)=>{ if(!v.trim()){ errorEl.textContent='Escribe tu nombre.'; return; } state.data.name=v.trim(); addMsg('user', v.trim()); next(6); }});
+      addTextInput({placeholder:'Tu nombre', aria:'Nombre de contacto', button:'Continuar', onSubmit:(v)=>{ if(!v.trim()){ errorEl.textContent='Escribe tu nombre.'; return; } state.data.name=v.trim(); addMsg('user', v.trim()); next(7); }});
     }
   };
-  // Step 7: optional notes
-  flow[7] = {
+  // Step 8: optional notes
+  flow[8] = {
     prompt:()=> '¿Algo más que deba saber? (opcional: estilo, presupuesto, requerimientos, hora del atardecer…)',
     render(){
-      addTextInput({placeholder:'Opcional', aria:'Notas del evento', button:'Continuar', onSubmit:(v)=>{ state.data.notes=v.trim(); addMsg('user', v.trim() || 'Sin notas extra'); next(7); }});
-      addChip('Nada extra', ()=>{ state.data.notes=''; addMsg('user','Sin notas extra'); next(7); });
+      addTextInput({placeholder:'Opcional', aria:'Notas del evento', button:'Continuar', onSubmit:(v)=>{ state.data.notes=v.trim(); addMsg('user', v.trim() || 'Sin notas extra'); next(8); }});
+      addChip('Nada extra', ()=>{ state.data.notes=''; addMsg('user','Sin notas extra'); next(8); });
     }
   };
   // Results
-  flow[8] = { prompt:()=> '', render(){} };
+  flow[9] = { prompt:()=> '', render(){} };
 
   function answer(step, value, showUser=true){
     errorEl.textContent='';
@@ -711,7 +724,7 @@
     if(step===0) state.data.eventType = value;
     if(step===2) state.data.city = value;
     if(step===4) state.data.duration = value;
-    if(step===5) state.data.guests = value;
+    if(step===6) state.data.guests = value;
     next(step);
   }
 
@@ -737,17 +750,17 @@
     state.step = step + 1;
     renderLiveSummary();
     clearUI();
-    if(state.step >= flow.length || state.step === 8){ showFinal(); return; }
+    if(state.step >= flow.length || state.step === 9){ showFinal(); return; }
     const cur = flow[state.step];
     typingThen(()=>{
-      if(state.step === flow.length || state.step === 8) return;
+      if(state.step === flow.length || state.step === 9) return;
       addMsg('bot', cur.prompt());
       cur.render();
     }, 320);
   }
 
   function showFinal(){
-    state.step = 8;
+    state.step = 9;
     clearUI();
     typingThen(()=>{
       addMsg('bot', '¡Listo! Este es el resumen de tu solicitud:');
